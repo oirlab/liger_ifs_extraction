@@ -10,8 +10,14 @@ from liger_ifs_extraction import (
     extract_ifs_slicer,
     load_rectmat,
     make_rectmat_dtype,
+    rebin_spectrum,
+    resample_to_common_grid,
     save_rectmat_to_fits,
 )
+from liger_ifs_extraction.lenslet import extract_ifs_lenslet as lenslet_extractor
+from liger_ifs_extraction.resampling import rebin_spectrum as spectrum_rebin
+from liger_ifs_extraction.resampling import resample_to_common_grid as cube_resample
+from liger_ifs_extraction.slicer import extract_ifs_slicer as slicer_extractor
 
 
 NROWS, NCOLS = 12, 20
@@ -84,14 +90,22 @@ def test_extract_ifs_slicer(tmp_path):
     np.testing.assert_array_equal(out["err"][:, 0, :], image[4:7].T + 1)
 
 
-def test_resampling_conserves_flux(tmp_path):
+@pytest.mark.parametrize("extractor", [extract_ifs_lenslet, extract_ifs_slicer])
+def test_resampling_conserves_flux(tmp_path, extractor):
     rectmat = _make_rectmat([4], np.ones(1))
     path = str(tmp_path / "rectmat.fits")
     save_rectmat_to_fits(rectmat, {"NSPATY": 1, "NSPATX": 1}, path)
     wave_out = WAVE[2:-2:2]
-    out = extract_ifs_slicer(np.ones((NROWS, NCOLS)), path, output_wavesol=wave_out)
+    out = extractor(np.ones((NROWS, NCOLS)), path, output_wavesol=wave_out)
     # Every output bin is two detector columns wide, with a flux of 1 in each
     np.testing.assert_allclose(out["flux"][:, 0, 0], 2, rtol=1e-6)
+
+
+def test_public_imports_match_reorganized_modules():
+    assert extract_ifs_lenslet is lenslet_extractor
+    assert extract_ifs_slicer is slicer_extractor
+    assert rebin_spectrum is spectrum_rebin
+    assert resample_to_common_grid is cube_resample
 
 
 @pytest.mark.parametrize("weights", [WEIGHTS, np.ones(1)])

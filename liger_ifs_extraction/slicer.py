@@ -1,8 +1,8 @@
 import numpy as np
 
-from .extract import save_extracted_cube_to_fits, unpack_spectra
+from .cube import save_extracted_cube_to_fits, unpack_spectra
 from .rectmat_io import load_rectmat
-from .resample import resample_to_common_grid
+from .resampling import resample_to_common_grid
 
 
 __all__ = ["extract_ifs_slicer"]
@@ -30,7 +30,7 @@ def extract_ifs_slicer(
     trace's nearest row (no PSF, no interpolation -- matching exactly how
     the forward simulator deposits it) is taken directly as that
     trace-column's flux. Per-slice spectra are then optionally resampled
-    onto a common wavelength grid. See `resample.resample_to_common_grid`
+    onto a common wavelength grid. See `resampling.resample_to_common_grid`
     for details.
 
     Parameters

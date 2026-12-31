@@ -25,6 +25,12 @@ out = extract_ifs_slicer(data, rectmat_path, error=error, output_wavesol=wave_ou
 `out` contains the `"wave"`, `"flux"` and `"err"` arrays. Without `output_wavesol`, every spectrum
 keeps its own wavelengths.
 
+The extraction functions live in `liger_ifs_extraction.lenslet` and
+`liger_ifs_extraction.slicer`; spectrum and cube resampling functions live in
+`liger_ifs_extraction.resampling`. The package-level imports shown above remain available.
+Direct imports from the former `extract`, `extract_slicer`, and `resample` modules should
+be updated to the new module names.
+
 For simulated frames, [LigerSim](https://github.com/oirlab/LigerSim) makes the rectification matrix
 files with `make_rectmat` (lenslet) and `make_rectmat_slicer` (slicer). See `make_rectmat_dtype` for
 the table columns.
