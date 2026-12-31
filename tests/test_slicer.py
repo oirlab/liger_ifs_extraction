@@ -4,7 +4,12 @@ from astropy.io import fits
 import numpy as np
 import pytest
 
-from liger_ifs_extraction import extract_ifs_slicer, make_rectmat_dtype, save_rectmat_to_fits
+from liger_ifs_extraction import (
+    extract_ifs_slicer,
+    load_rectmat,
+    make_rectmat_dtype,
+    save_rectmat_to_fits,
+)
 
 
 NROWS, NCOLS = 12, 20
@@ -47,6 +52,20 @@ def test_saved_cube(rectmat_path, tmp_path):
     np.testing.assert_array_equal(fits.getdata(cube_path, "ERR"), out["err"])
     # The saved wavelengths keep their full precision
     np.testing.assert_array_equal(fits.getdata(cube_path, "WAVE"), out["wave"])
+
+
+def test_extraction_without_wavelengths(rectmat_path, tmp_path):
+    rectmat, _ = load_rectmat(rectmat_path)
+    no_wave = np.empty(len(rectmat), dtype=make_rectmat_dtype(1, has_wave=False))
+    for name in no_wave.dtype.names:
+        no_wave[name] = rectmat[name]
+    path = str(tmp_path / "no_wave.fits")
+    save_rectmat_to_fits(no_wave, {"NSPATY": 3, "NSPATX": 2}, path)
+    out = extract_ifs_slicer(IMAGE, path)
+    np.testing.assert_array_equal(out["flux"], extract_ifs_slicer(IMAGE, rectmat_path)["flux"])
+    assert out["wave"] is None
+    with pytest.raises(ValueError, match="WAVE"):
+        extract_ifs_slicer(IMAGE, path, output_wavesol=WAVE)
 
 
 def test_resampling_conserves_flux(rectmat_path):

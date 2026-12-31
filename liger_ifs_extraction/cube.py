@@ -27,8 +27,9 @@ def unpack_spectra(
     flux_tc, err_tc : ndarray
         Flux and error of every spectrum in order of detector column, shape
         (max_trace_len, n_lens_y, n_lens_x). NaN beyond the end of a spectrum.
-    wavesol : ndarray
+    wavesol : ndarray or None
         Wavelengths, microns, same shape. Zero beyond the end of a spectrum.
+        None if `rectmat` has no WAVE column.
     """
     ly = rectmat["SPATIAL_Y"].astype(np.int64)
     lx = rectmat["SPATIAL_X"].astype(np.int64)
@@ -44,15 +45,18 @@ def unpack_spectra(
     shape = (trace_lengths.max(), *spatial_shape)
     flux_tc = np.full(shape, np.nan, dtype=np.float32)
     err_tc = np.full(shape, np.nan, dtype=np.float32)
-    wavesol = np.zeros(shape, dtype=np.float64)
     flux_tc[tc, ly, lx] = flux
     err_tc[tc, ly, lx] = err
-    wavesol[tc, ly, lx] = rectmat["WAVE"]
+
+    wavesol = None
+    if "WAVE" in rectmat.dtype.names:
+        wavesol = np.zeros(shape, dtype=np.float64)
+        wavesol[tc, ly, lx] = rectmat["WAVE"]
     return flux_tc, err_tc, wavesol
 
 
 def save_extracted_cube_to_fits(
-    wave_out: np.ndarray,
+    wave_out: np.ndarray | None,
     cube_flux: np.ndarray,
     cube_err: np.ndarray,
     output_path: str,
@@ -62,10 +66,11 @@ def save_extracted_cube_to_fits(
 
     Parameters
     ----------
-    wave_out : ndarray
+    wave_out : ndarray or None
         Wavelength solution, microns. Shape (n_wave,) if resampled onto a
         common grid, or (max_trace_len, n_lens_y, n_lens_x) if native
-        per-lenslet (see `extract_ifs_lenslet`).
+        per-lenslet (see `extract_ifs_lenslet`). If None, no "WAVE"
+        extension is written.
     cube_flux, cube_err : ndarray
         Flux and its 1-sigma error, same leading/trailing shape convention
         as `wave_out`: (n_wave, n_lens_y, n_lens_x) or
@@ -78,14 +83,13 @@ def save_extracted_cube_to_fits(
     if parent:
         os.makedirs(parent, exist_ok=True)
 
-    wave_hdr = fits.Header()
-
     hdul = fits.HDUList(
         [
             fits.PrimaryHDU(),
             fits.ImageHDU(cube_flux.astype(np.float32), name="FLUX"),
             fits.ImageHDU(cube_err.astype(np.float32), name="ERR"),
-            fits.ImageHDU(wave_out.astype(np.float64), name="WAVE", header=wave_hdr),
         ],
     )
+    if wave_out is not None:
+        hdul.append(fits.ImageHDU(wave_out.astype(np.float64), name="WAVE"))
     hdul.writeto(output_path, overwrite=True)

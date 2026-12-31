@@ -45,7 +45,8 @@ def extract_ifs_lenslet(
         is used and "err" is NaN — see `column_extraction_ols.extract_columns`.
     output_wavesol : ndarray, optional
         Common wavelength grid to resample every lenslet onto, shape
-        (n_wave,), microns. Must be monotonically increasing. If None
+        (n_wave,), microns. Must be monotonically increasing. Requires the
+        rectification matrix to have a WAVE column. If None
         (default), no resampling is done and each lenslet's native
         (per-lenslet) wavelength solution and trace-column flux are
         returned instead — see "wave"/"flux"/"err" below.
@@ -59,7 +60,8 @@ def extract_ifs_lenslet(
     out : dict
         "wave" : ndarray, microns. Shape (n_wave,) if `output_wavesol` was
             given; otherwise shape (max_trace_len, n_lens_y, n_lens_x),
-            the native per-lenslet wavelength solution.
+            the native per-lenslet wavelength solution. None if the
+            rectification matrix has no WAVE column.
 
         "flux" : ndarray, shape (n_wave, n_lens_y, n_lens_x) or
             (max_trace_len, n_lens_y, n_lens_x), matching "wave".
@@ -68,6 +70,9 @@ def extract_ifs_lenslet(
         "filepath" : str or None.
     """
     rectmat, header = load_rectmat(rectmat_path)
+    if output_wavesol is not None and "WAVE" not in rectmat.dtype.names:
+        raise ValueError("output_wavesol needs a rectification matrix with a WAVE column.")
+
     flux, err = extract_columns(data, rectmat, err=error)
     flux_tc, err_tc, wavesol = unpack_spectra(
         rectmat,

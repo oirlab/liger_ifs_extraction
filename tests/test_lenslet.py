@@ -69,6 +69,22 @@ def test_extracted_and_saved_cube(lenslet, tmp_path):
     np.testing.assert_array_equal(fits.getdata(cube_path, "WAVE"), out["wave"])
 
 
+def test_extraction_without_wavelengths(lenslet, tmp_path):
+    rectmat, flux, image = lenslet
+    no_wave = np.empty(len(rectmat), dtype=make_rectmat_dtype(len(WEIGHTS), has_wave=False))
+    for name in no_wave.dtype.names:
+        no_wave[name] = rectmat[name]
+    path, cube_path = str(tmp_path / "rectmat.fits"), str(tmp_path / "cube.fits")
+    save_rectmat_to_fits(no_wave, HEADER, path)
+    out = extract_ifs_lenslet(image, path, output_path=cube_path)
+    np.testing.assert_allclose(out["flux"][:, 0, :], flux.reshape(NCOLS, 3), rtol=1e-6)
+    assert out["wave"] is None
+    with fits.open(cube_path) as hdul:
+        assert [hdu.name for hdu in hdul] == ["PRIMARY", "FLUX", "ERR"]
+    with pytest.raises(ValueError, match="WAVE"):
+        extract_ifs_lenslet(image, path, output_wavesol=WAVE)
+
+
 def test_resampling_conserves_flux(lenslet, tmp_path):
     rectmat, _, _ = lenslet
     path = str(tmp_path / "rectmat.fits")

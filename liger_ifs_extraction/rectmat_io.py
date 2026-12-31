@@ -7,7 +7,7 @@ import numpy as np
 __all__ = ["make_rectmat_dtype", "save_rectmat_to_fits", "load_rectmat"]
 
 
-def make_rectmat_dtype(Nrows: int) -> np.dtype:
+def make_rectmat_dtype(Nrows: int, has_wave: bool = True) -> np.dtype:
     """
     Returns the data type of one row of the rectification matrix table.
 
@@ -17,6 +17,9 @@ def make_rectmat_dtype(Nrows: int) -> np.dtype:
     ----------
     Nrows : int
         Number of detector rows that the weights of one table row cover.
+    has_wave : bool, optional
+        Whether the table has a WAVE column. Use False when the wavelengths
+        have not been measured yet. Default True.
 
     Returns
     -------
@@ -25,20 +28,20 @@ def make_rectmat_dtype(Nrows: int) -> np.dtype:
         ROW_START : detector row of the first weight.
         SPATIAL_Y, SPATIAL_X : spatial position of the spectrum in the cube
         (lenslet y and x, or spatial pixel and slice).
-        WAVE : wavelength, microns.
+        WAVE : wavelength, microns. Left out if `has_wave` is False.
         WEIGHTS : weights for detector rows ROW_START, ROW_START + 1, ...
         All indices count from 0.
     """
-    return np.dtype(
-        [
-            ("COL", np.int16),
-            ("ROW_START", np.int16),
-            ("SPATIAL_Y", np.int16),
-            ("SPATIAL_X", np.int16),
-            ("WAVE", np.float64),
-            ("WEIGHTS", np.float32, (Nrows,)),
-        ],
-    )
+    columns = [
+        ("COL", np.int16),
+        ("ROW_START", np.int16),
+        ("SPATIAL_Y", np.int16),
+        ("SPATIAL_X", np.int16),
+    ]
+    if has_wave:
+        columns.append(("WAVE", np.float64))
+    columns.append(("WEIGHTS", np.float32, (Nrows,)))
+    return np.dtype(columns)
 
 
 def save_rectmat_to_fits(rectmat: np.ndarray, header: dict, output_path: str) -> None:
@@ -60,7 +63,8 @@ def save_rectmat_to_fits(rectmat: np.ndarray, header: dict, output_path: str) ->
         os.makedirs(parent, exist_ok=True)
 
     hdu = fits.BinTableHDU(rectmat, header=fits.Header(header), name="RECTMAT")
-    hdu.columns["WAVE"].unit = "um"
+    if "WAVE" in rectmat.dtype.names:
+        hdu.columns["WAVE"].unit = "um"
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(output_path, overwrite=True)
 
 
@@ -77,6 +81,7 @@ def load_rectmat(rectmat_path: str) -> tuple:
     -------
     rectmat : ndarray
         Table with the columns given in `make_rectmat_dtype`, sorted by COL.
+        It has a WAVE column only if the file does.
     header : fits.Header
         Header of the table.
     """
@@ -84,8 +89,11 @@ def load_rectmat(rectmat_path: str) -> tuple:
         data = hdul["RECTMAT"].data
         header = hdul["RECTMAT"].header
         weights = data["WEIGHTS"].reshape(len(data), -1)
-        rectmat = np.empty(len(data), dtype=make_rectmat_dtype(weights.shape[1]))
-        for name in ("COL", "ROW_START", "SPATIAL_Y", "SPATIAL_X", "WAVE"):
+        has_wave = "WAVE" in data.names
+        rectmat = np.empty(len(data), dtype=make_rectmat_dtype(weights.shape[1], has_wave))
+        for name in ("COL", "ROW_START", "SPATIAL_Y", "SPATIAL_X"):
             rectmat[name] = data[name]
+        if has_wave:
+            rectmat["WAVE"] = data["WAVE"]
         rectmat["WEIGHTS"] = weights
     return rectmat, header

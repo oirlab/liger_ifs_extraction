@@ -13,7 +13,7 @@ uv pip install -e ".[test]"
 ## Usage
 
 Extraction needs a raw detector frame and a rectification matrix file. The file lists, for every
-spectrum at every detector column, its wavelength and the detector pixels it illuminates.
+spectrum at every detector column, the detector pixels it illuminates and, optionally, its wavelength.
 
 ```python
 from liger_ifs_extraction import extract_ifs_lenslet, extract_ifs_slicer
@@ -24,6 +24,10 @@ out = extract_ifs_slicer(data, rectmat_path, error=error, output_wavesol=wave_ou
 
 `out` contains the `"wave"`, `"flux"` and `"err"` arrays. Without `output_wavesol`, every spectrum
 keeps its own wavelengths.
+
+The `WAVE` column of the rectification matrix is optional, so spectra can be extracted before their
+wavelengths are measured. Without it, `out["wave"]` is `None` and `output_wavesol` cannot be used.
+Make such a table with `make_rectmat_dtype(Nrows, has_wave=False)`.
 
 The extraction functions live in `liger_ifs_extraction.lenslet` and
 `liger_ifs_extraction.slicer`; spectrum and cube resampling functions live in

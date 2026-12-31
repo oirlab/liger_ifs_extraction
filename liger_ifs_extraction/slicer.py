@@ -42,7 +42,8 @@ def extract_ifs_slicer(
         `make_rectmat_slicer`.
     output_wavesol : ndarray, optional
         Common wavelength grid to resample every slice onto, shape
-        (n_wave,), microns. Must be monotonically increasing. If None
+        (n_wave,), microns. Must be monotonically increasing. Requires the
+        rectification matrix to have a WAVE column. If None
         (default), no resampling is done and each slice's native
         (per-column) wavelength solution and trace-column flux are
         returned instead — see "wave"/"flux"/"err" below.
@@ -61,7 +62,8 @@ def extract_ifs_slicer(
     out : dict
         "wave" : ndarray, microns. Shape (n_wave,) if `output_wavesol` was
             given; otherwise shape (max_trace_len, n_spatial_pix, n_slices),
-            the native per-slice wavelength solution.
+            the native per-slice wavelength solution. None if the
+            rectification matrix has no WAVE column.
 
         "flux" : ndarray, shape (n_wave, n_spatial_pix, n_slices) or
             (max_trace_len, n_spatial_pix, n_slices), matching "wave".
@@ -70,6 +72,9 @@ def extract_ifs_slicer(
         "filepath" : str or None.
     """
     rectmat, header = load_rectmat(rectmat_path)
+    if output_wavesol is not None and "WAVE" not in rectmat.dtype.names:
+        raise ValueError("output_wavesol needs a rectification matrix with a WAVE column.")
+
     rows, cols = rectmat["ROW_START"], rectmat["COL"]
     flux = data[rows, cols]
     err = np.full(len(rectmat), np.nan) if error is None else error[rows, cols]
