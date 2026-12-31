@@ -1,0 +1,10 @@
+# Runs ruff on the staged files at each commit. Install once with `pre-commit install`.
+# Skip for one commit with `git commit --no-verify`.
+# Keep rev in step with the ruff version pinned in pyproject.toml.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format

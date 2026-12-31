@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=64", "wheel", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools_scm]
+version_file = "liger_ifs_extraction/_version.py"
+version_scheme = "post-release"
+fallback_version = "0.0.0"
+
+[project]
+name = "liger_ifs_extraction"
+dynamic = ["version"]
+description = "Spectral extraction for the IFS of the Liger instrument at W. M. Keck Observatory."
+readme = "README.md"
+requires-python = ">=3.14"
+
+authors = [
+  {name = "Bryson Cale", email = "brcale@ucsd.edu" },
+]
+
+maintainers = [
+  {name = "Bryson Cale", email = "brcale@ucsd.edu" },
+]
+
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Topic :: Scientific/Engineering :: Astronomy",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.14",
+]
+
+dependencies = [
+  "numpy>=2",
+  "astropy>=7",
+  "numba",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-cov"]
+dev = ["ruff==0.17.8", "pre-commit"]
+
+[project.urls]
+"Source" = "https://github.com/oirlab/liger_ifs_extraction"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["liger_ifs_extraction*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes
+  "I",       # isort
+  "UP",      # pyupgrade
+  "B",       # flake8-bugbear
+  "NPY",     # NumPy-specific
+  "SIM",     # flake8-simplify
+  "C4",      # flake8-comprehensions
+  "COM812",  # trailing comma on multi-line constructs, so ruff explodes them one item per line
+]
+ignore = [
+  "E501",  # line length is handled by the formatter
+  "B905",  # zip() without strict=
+  "F403",  # star imports
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "I001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["liger_ifs_extraction"]
+force-sort-within-sections = true
+lines-after-imports = 2
