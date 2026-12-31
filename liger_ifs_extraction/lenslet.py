@@ -1,7 +1,7 @@
 import numpy as np
 
-from .cube import save_extracted_cube_to_fits, unpack_spectra
 from .column_extraction_ols import extract_columns
+from .cube import save_extracted_cube_to_fits, unpack_spectra
 from .rectmat_io import load_rectmat
 from .resampling import resample_to_common_grid
 
