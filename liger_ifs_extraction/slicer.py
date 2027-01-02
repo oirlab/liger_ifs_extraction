@@ -1,58 +1,61 @@
 import numpy as np
 
-from .cube import save_extracted_cube_to_fits, unpack_spectra
-from .rectmat_io import load_rectmat
+from .cube import save_extracted_cube_to_fits
 from .resampling import resample_to_common_grid
 
 
 __all__ = ["extract_ifs_slicer"]
 
+# Number of detector rows that one spatial pixel covers
+Nrows_per_pix = 2
+
 
 # Main function user calls to extract a slicer IFS cube from a raw detector frame
 def extract_ifs_slicer(
     data: np.ndarray,
-    rectmat_path: str,
+    first_row: np.ndarray,
+    wave: np.ndarray | None = None,
+    Nspatial_pix: int = 45,
     output_wavesol: np.ndarray | None = None,
     interp_order: int = 1,
-    error: np.ndarray = None,
-    output_path: str = None,
+    error: np.ndarray | None = None,
+    output_path: str | None = None,
 ) -> dict:
     """
-    Main function user calls to extract a slicer IFS cube from a raw
-    detector frame. This is the slicer-mode counterpart to
-    `extract_ifs_lenslet`.
+    Extracts a slicer IFS cube from a raw detector frame.
 
-    Extraction is direct column-by-column pixel sampling: each spatial
-    pixel of each slice sits on its own detector row (offset by an integer
-    pixel from its neighbours -- see `simulate_raw_ifs_slicer_frame`), so
-    unlike lenslet mode there is no PSF footprint overlap across the
-    spatial axis to deconvolve. The detector pixel value at the fitted
-    trace's nearest row (no PSF, no interpolation -- matching exactly how
-    the forward simulator deposits it) is taken directly as that
-    trace-column's flux. Per-slice spectra are then optionally resampled
-    onto a common wavelength grid. See `resampling.resample_to_common_grid`
-    for details.
+    The flux of each spatial pixel at each detector column is the sum of the
+    two detector rows that it covers. There is no PSF and no rectification
+    matrix, so detector pixels shared by two slices are counted in both. The
+    spectra are then optionally resampled onto a common wavelength grid. See
+    `resampling.resample_to_common_grid` for details.
 
     Parameters
     ----------
     data : ndarray
-        Raw detector image, shape (n_rows, n_cols).
-    rectmat_path : str
-        Path to the rectification matrix table, as written by
-        `make_rectmat_slicer`.
+        Raw detector image, shape (Nrows, Ncols).
+    first_row : ndarray
+        The detector row where each slice starts at each detector column, shape
+        (Nslices, Ncols). Spatial pixel `j` covers the rows `first_row + 2 * j`
+        and `first_row + 2 * j + 1`. NaN where the slice has no light. For
+        simulated frames, `ligersim.raw_ifs.get_slicer_traces` gives `first_row`
+        and `wave`.
+    wave : ndarray, optional
+        The wavelength in microns at the same positions, with the same shape.
+        If None (default), no wavelengths are returned.
+    Nspatial_pix : int, optional
+        Number of spatial pixels per slice. Default 45.
     output_wavesol : ndarray, optional
-        Common wavelength grid to resample every slice onto, shape
-        (n_wave,), microns. Must be monotonically increasing. Requires the
-        rectification matrix to have a WAVE column. If None
-        (default), no resampling is done and each slice's native
-        (per-column) wavelength solution and trace-column flux are
-        returned instead — see "wave"/"flux"/"err" below.
+        Common wavelength grid to resample every spectrum onto, shape
+        (Nwave,), microns. Must be monotonically increasing. Requires `wave`.
+        If None (default), no resampling is done and every spectrum keeps its
+        own wavelengths.
     interp_order : int, optional
         Order of the polynomial used to resample each spectrum onto the
-        common wavelength grid; passed to `resample_to_common_grid`.
+        common wavelength grid; passed to `resample_to_common_grid`. Default 1.
     error : ndarray, optional
         Per-pixel 1-sigma error for `data`, same shape. If given, the
-        returned "err" is populated from the same nearest-row pixel as
+        returned "err" is the quadrature sum over the same detector rows as
         "flux". If None (default), "err" is NaN.
     output_path : str, optional
         If given, save the extracted cube (FLUX, ERR, WAVE extensions) here.
@@ -60,52 +63,60 @@ def extract_ifs_slicer(
     Returns
     -------
     out : dict
-        "wave" : ndarray, microns. Shape (n_wave,) if `output_wavesol` was
-            given; otherwise shape (max_trace_len, n_spatial_pix, n_slices),
-            the native per-slice wavelength solution. None if the
-            rectification matrix has no WAVE column.
+        "wave" : ndarray, microns. Shape (Nwave,) if `output_wavesol` was
+            given; otherwise shape (max_trace_len, Nspatial_pix, Nslices),
+            the wavelengths of every spectrum, and zero beyond its end. None if
+            `wave` is None.
 
-        "flux" : ndarray, shape (n_wave, n_spatial_pix, n_slices) or
-            (max_trace_len, n_spatial_pix, n_slices), matching "wave".
+        "flux" : ndarray, shape (Nwave, Nspatial_pix, Nslices) or
+            (max_trace_len, Nspatial_pix, Nslices), matching "wave". NaN
+            where a spatial pixel is not fully on the detector.
 
         "err"  : ndarray, same shape as "flux".
         "filepath" : str or None.
     """
-    rectmat, header = load_rectmat(rectmat_path)
-    if output_wavesol is not None and "WAVE" not in rectmat.dtype.names:
-        raise ValueError("output_wavesol needs a rectification matrix with a WAVE column.")
+    if output_wavesol is not None and wave is None:
+        raise ValueError("output_wavesol needs the wavelengths of the slices (wave).")
 
-    rows, cols = rectmat["ROW_START"], rectmat["COL"]
-    flux = data[rows, cols]
-    err = np.full(len(rectmat), np.nan) if error is None else error[rows, cols]
-    flux_tc, err_tc, wavesol = unpack_spectra(
-        rectmat,
-        flux,
-        err,
-        (header["NSPATY"], header["NSPATX"]),
-    )
+    Nrows = data.shape[0]
+    Nslices = first_row.shape[0]
+    has_light = np.isfinite(first_row)
+    shape = (np.max(np.sum(has_light, axis=1)), Nspatial_pix, Nslices)
+    cube_flux = np.full(shape, np.nan, dtype=np.float32)
+    cube_err = np.full(shape, np.nan, dtype=np.float32)
+    wavesol = None if wave is None else np.zeros(shape, dtype=np.float64)
+
+    for i in range(Nslices):
+        cols = np.flatnonzero(has_light[i])
+        slice_first_row = first_row[i, cols].astype(np.int64)
+        if wave is not None:
+            wavesol[: len(cols), :, i] = wave[i, cols][:, None]
+        for j in range(Nspatial_pix):
+            row = slice_first_row + Nrows_per_pix * j
+            k = np.flatnonzero((row >= 0) & (row + Nrows_per_pix <= Nrows))
+            rows = row[k] + np.arange(Nrows_per_pix)[:, None]
+            cube_flux[k, j, i] = np.sum(data[rows, cols[k]], axis=0)
+            if error is not None:
+                cube_err[k, j, i] = np.sqrt(np.sum(error[rows, cols[k]] ** 2, axis=0))
 
     if output_wavesol is not None:
         cube_flux, cube_err = resample_to_common_grid(
-            flux_tc,
-            err_tc,
+            cube_flux,
+            cube_err,
             wavesol,
             output_wavesol,
             order=interp_order,
         )
-    else:
-        output_wavesol = wavesol
-        cube_flux = flux_tc
-        cube_err = err_tc
+        wavesol = output_wavesol
 
     out = {
-        "wave": output_wavesol,
+        "wave": wavesol,
         "flux": cube_flux,
         "err": cube_err,
         "filepath": output_path,
     }
 
     if output_path is not None:
-        save_extracted_cube_to_fits(output_wavesol, cube_flux, cube_err, output_path)
+        save_extracted_cube_to_fits(wavesol, cube_flux, cube_err, output_path)
 
     return out
